@@ -6,6 +6,7 @@ from gamepad.gamepad_super import GamepadSuper
 from input_classes.input_type import Type
 from configuration_manager.config_manager import ConfigManager
 import time
+import random
 
 BUTTON_DOWN = 0
 BUTTON_UP = 1
@@ -22,6 +23,8 @@ class GamepadRepeater(GamepadSuper):
         loader = JsonLoader(inputs_file)
         loader.load()
         self.inputs = InputCollection(loader.getInputs())
+        self.time_for_waiting = self.config.get("repetition.busy_waiting_time")
+        self.time_offset = self.config.get("repetition.offset")
 
     def _initialize(self):
         self.iterator = self.inputs.get_iterator()
@@ -32,16 +35,15 @@ class GamepadRepeater(GamepadSuper):
         if not self.iterator:
             raise SystemError("No inputs to iterate to")
         
+        timestamp_shift_range = (-0.5 * self.time_offset, 0.5 * self.time_offset)
         start_time = time.perf_counter()
 
         while self.iterator.hasNext():
             input = self.iterator.next()
-            target_time = start_time + input.timestamp
-            
+            target_time = _apply_shift(start_time + input.timestamp, *timestamp_shift_range, time.perf_counter() + 0.001, 31557600.0)
             time_remaining = target_time - time.perf_counter()
-            time_for_waiting = self.config.get("repetition.busy_waiting_time")
-            if time_remaining > time_for_waiting: # If more that this time remaining (2ms)
-                time.sleep(max(0, time_remaining - time_for_waiting)) # Sleep most of it
+            if time_remaining > self.time_for_waiting: # If more that this time remaining (2ms)
+                time.sleep(max(0, time_remaining - self.time_for_waiting)) # Sleep most of it
 
             while time.perf_counter() < target_time:
                 pass
@@ -69,15 +71,29 @@ class GamepadRepeater(GamepadSuper):
 
     def _execute_axis(self, input: Input):
         value = self.mapper.map_input(input)
+        dead_zone_range = (-0.5 * self.mapper.dead_zone, 0.5 * self.mapper.dead_zone)
 
         if self._is_left_stick(input):
             x, y = value
+            if not _is_axis_extreme(x): x = _apply_shift(x, *dead_zone_range, -1, 1)
+            if not _is_axis_extreme(y): y = _apply_shift(y, *dead_zone_range, -1, 1)
             self.gamepad.left_joystick_float(x_value_float=x, y_value_float=y)
         elif self._is_right_stick(input):
             x, y = value
+            if not _is_axis_extreme(x): x = _apply_shift(x, *dead_zone_range, -1, 1)
+            if not _is_axis_extreme(y): y = _apply_shift(y, *dead_zone_range, -1, 1)
             self.gamepad.right_joystick_float(x_value_float=x,y_value_float=y)
         elif self._is_left_trigger(input):
+            if not _is_axis_extreme(value): value = _apply_shift(value, *dead_zone_range, -1, 1)
             self.gamepad.left_trigger_float(value)
         elif self._is_right_trigger(input):
+            if not _is_axis_extreme(value): value = _apply_shift(value, *dead_zone_range, -1, 1)
             self.gamepad.right_trigger_float(value)
 
+
+def _apply_shift(input: float, shift_a: float, shift_b: float, output_min: float = -1, output_max: float = 1) -> float:
+    return max(min(input + random.uniform(shift_a, shift_b), output_max), output_min)
+
+
+def _is_axis_extreme(input: float) -> bool:
+    return input == 0.0 or input == 1.0 or input == -1.0

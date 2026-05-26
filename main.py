@@ -4,6 +4,7 @@ from gamepad.gamepad_reader import *
 from gamepad.gamepad_repeater import *
 from input_classes.input_collection import *
 from json_classes.json_loader import JsonLoader
+import random
 
 #INPUT_FOLDER = "recordings"
 #DUALSENSE_INPUT_RECORD = f"{INPUT_FOLDER}/dualsense_inputs.json"
@@ -36,7 +37,7 @@ def main():
                 print("[DEBUG] START REPLAY")
                 repeater.replay()
                 print("[DEBUG] END OF REPLAY AND WAITING")
-                time.sleep(5)
+                time.sleep(random.uniform(0.5, 1.5))
                 print("[DEBUG] END OF WAITING")
 
         else:
